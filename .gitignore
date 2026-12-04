@@ -13,8 +13,8 @@ dist/
 .env.*.local
 server/.env
 
-# Local SQLite database & WAL logs
-data/
+# Local SQLite database & WAL logs (only root /data/)
+/data/
 *.db
 *.db-shm
 *.db-wal
