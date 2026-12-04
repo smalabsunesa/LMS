@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Production builds
+client/dist/
+dist/
+
+# Environment variables & secrets (NEVER commit .env!)
+.env
+.env.local
+.env.*.local
+server/.env
+
+# Local SQLite database & WAL logs
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vercel/
+
