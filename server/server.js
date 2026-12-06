@@ -30,7 +30,7 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     apiKeyConfigured: hasApiKey,
     model: GEMINI_MODEL,
-    database: isSupabaseConfigured() ? 'supabase' : 'sqlite',
+    database: isSupabaseConfigured() ? 'supabase' : 'unconfigured',
   });
 });
 
@@ -79,7 +79,7 @@ if (!process.env.VERCEL) {
       app.listen(PORT, () => {
         console.log(`Server BukaTeks LMS berjalan di http://localhost:${PORT}`);
         console.log(`Model AI: ${GEMINI_MODEL}`);
-        console.log(`Database: ${isSupabaseConfigured() ? 'Supabase (PostgreSQL)' : 'SQLite Lokal'}`);
+        console.log(`Database: ${isSupabaseConfigured() ? 'Supabase (PostgreSQL)' : 'BELUM DIATUR'}`);
         console.log(
           `Status GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? 'Terdeteksi' : 'BELUM DIATUR'}`
         );

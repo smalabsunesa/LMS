@@ -13,8 +13,9 @@ dist/
 .env.*.local
 server/.env
 
-# Local SQLite database & WAL logs (only root /data/)
+# Local SQLite database, WAL logs & local-only backups
 /data/
+/local-sqlite-backup/
 *.db
 *.db-shm
 *.db-wal
@@ -23,4 +24,3 @@ server/.env
 .DS_Store
 Thumbs.db
 .vercel/
-
