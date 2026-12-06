@@ -1,6 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
-import { getDb, initDatabase } from './database.js';
 import { INITIAL_SEEDS, INITIAL_TEACHERS } from './seeds.js';
+
+let sqliteModulePromise = null;
+async function getSqliteModule() {
+  if (!sqliteModulePromise) {
+    sqliteModulePromise = import('./database.js');
+  }
+  return sqliteModulePromise;
+}
+
+async function getDb() {
+  const { getDb: openSqliteDb } = await getSqliteModule();
+  return await openSqliteDb();
+}
 
 let supabaseClient = null;
 let supabaseSeeded = false;
@@ -41,6 +53,7 @@ function getSupabase() {
 export async function ensureDatabaseReady() {
   const sb = getSupabase();
   if (!sb) {
+    const { initDatabase } = await getSqliteModule();
     await initDatabase();
     return;
   }

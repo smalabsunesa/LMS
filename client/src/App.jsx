@@ -503,19 +503,34 @@ export default function App() {
           </div>
         )}
 
-        {/* API Key Missing Alert */}
-        {healthInfo && !healthInfo.apiKeyConfigured && (
-          <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-900 flex items-start gap-3 shadow-xs">
-            <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+        {/* Server Unreachable / API Key Missing Alert */}
+        {healthInfo && healthInfo.status === 'unreachable' ? (
+          <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200/90 text-rose-900 flex items-start gap-3 shadow-xs">
+            <AlertCircle className="w-5 h-5 text-rose-600 mt-0.5 shrink-0" />
             <div className="text-xs sm:text-sm">
-              <p className="font-semibold text-amber-950 mb-0.5">
-                GEMINI_API_KEY belum terkonfigurasi di server
+              <p className="font-semibold text-rose-950 mb-0.5">
+                Server API backend tidak dapat dijangkau (/api/health gagal)
               </p>
-              <p className="text-amber-800 leading-relaxed">
-                Tambahkan <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs">GEMINI_API_KEY=AIzaSy...</code> pada file <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs">.env</code> untuk mengaktifkan fitur penyesuaian level AI otomatis.
+              <p className="text-rose-800 leading-relaxed">
+                Periksa logs runtime pada dashboard Vercel (atau pastikan server backend lokal berjalan) serta pastikan variabel <code className="px-1.5 py-0.5 rounded bg-rose-100 font-mono text-xs">SUPABASE_URL</code> dan <code className="px-1.5 py-0.5 rounded bg-rose-100 font-mono text-xs">SUPABASE_SERVICE_ROLE_KEY</code> sudah terpasang.
               </p>
             </div>
           </div>
+        ) : (
+          healthInfo &&
+          !healthInfo.apiKeyConfigured && (
+            <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-900 flex items-start gap-3 shadow-xs">
+              <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+              <div className="text-xs sm:text-sm">
+                <p className="font-semibold text-amber-950 mb-0.5">
+                  GEMINI_API_KEY belum terkonfigurasi di server
+                </p>
+                <p className="text-amber-800 leading-relaxed">
+                  Tambahkan <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs">GEMINI_API_KEY=AIzaSy...</code> pada file <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-xs">.env</code> atau Environment Variables Vercel untuk mengaktifkan fitur penyesuaian level AI otomatis.
+                </p>
+              </div>
+            </div>
+          )
         )}
 
         {/* VIEW 1: DASHBOARD VIEW (Admin vs Guru vs Siswa) */}
