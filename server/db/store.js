@@ -5,18 +5,29 @@ import { INITIAL_SEEDS, INITIAL_TEACHERS } from './seeds.js';
 let supabaseClient = null;
 let supabaseSeeded = false;
 
+function getSupabaseCredentials() {
+  const url =
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY;
+  return { url, key };
+}
+
 export function isSupabaseConfigured() {
-  return Boolean(
-    process.env.SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY)
-  );
+  const { url, key } = getSupabaseCredentials();
+  return Boolean(url && key);
 }
 
 function getSupabase() {
   if (!isSupabaseConfigured()) return null;
   if (!supabaseClient) {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
+    const { url, key } = getSupabaseCredentials();
     supabaseClient = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
