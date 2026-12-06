@@ -24,7 +24,12 @@ const LEVEL_LABELS = [
   { id: 'asli', label: 'Teks Asli' },
 ];
 
-export default function ReflectionPanel({ materialId, currentLevel = 'level_1', userRole = 'siswa' }) {
+export default function ReflectionPanel({
+  materialId,
+  currentLevel = 'level_1',
+  userRole = 'siswa',
+  onSubmitted,
+}) {
   const [studentProfile, setStudentProfile] = useState(getSavedStudentProfile);
   const [score, setScore] = useState(4);
   const [usedLevel, setUsedLevel] = useState(currentLevel);
@@ -95,6 +100,9 @@ export default function ReflectionPanel({ materialId, currentLevel = 'level_1', 
 
       setLearnedSummary('');
       setConfusionNote('');
+      if (onSubmitted) {
+        onSubmitted(data.data);
+      }
     } catch (err) {
       setErrorMsg(err.message || 'Gagal mengirim refleksi belajar.');
     } finally {

@@ -3,15 +3,47 @@ import {
   X,
   FileText,
   Sparkles,
-  Check,
   AlertCircle,
   Loader2,
   BookOpen,
   Send,
   Layers,
+  Plus,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  FileUp,
+  Download,
+  Lock,
 } from 'lucide-react';
 import { SUBJECTS, GRADE_LEVELS, PRESETS } from '../data/presets';
 import { countWords } from '../utils/textUtils';
+import QuizBuilder from './QuizBuilder';
+import {
+  downloadMaterialWordTemplate,
+  parseMaterialWordFile,
+} from '../utils/wordTemplateUtils';
+
+function createEmptySubchapter(index = 0) {
+  return {
+    id: `sub-${Math.random().toString(36).slice(2, 10)}`,
+    title: `Sub-bab ${index + 1}`,
+    original_text: '',
+    level_1: null,
+    level_2: null,
+    level_3: null,
+    glossary: [],
+    activity_config: {
+      has_pretest: false,
+      has_reading: true,
+      has_posttest: false,
+      lock_reading_until_pretest: false,
+      lock_posttest_until_reading: false,
+    },
+    pretest_questions: [],
+    posttest_questions: [],
+  };
+}
 
 export default function MaterialFormModal({
   isOpen,
@@ -26,7 +58,16 @@ export default function MaterialFormModal({
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState(defaultSubject || 'Biologi');
   const [gradeLevel, setGradeLevel] = useState('Kelas XI / Fase F');
+  const [useSubchapters, setUseSubchapters] = useState(false);
   const [text, setText] = useState('');
+  const [subchapters, setSubchapters] = useState([]);
+  const [expandedSubIdx, setExpandedSubIdx] = useState(0);
+
+  const [activityConfig, setActivityConfig] = useState({
+    has_discussion: true,
+    has_reflection: true,
+  });
+
   const [isPublished, setIsPublished] = useState(true);
   const [autoGenerateLevels, setAutoGenerateLevels] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -36,28 +77,37 @@ export default function MaterialFormModal({
 
   const MAX_CHAR_LIMIT = 15000;
 
-  // Sync state when initialData changes or modal opens
   useEffect(() => {
     if (initialData) {
       setTitle(initialData.title || '');
       setSubject(initialData.subject || defaultSubject || 'Biologi');
       setGradeLevel(initialData.grade_level || 'Kelas XI / Fase F');
       setText(initialData.original_text || '');
+      const hasSubs = Array.isArray(initialData.subchapters) && initialData.subchapters.length > 0;
+      setUseSubchapters(hasSubs);
+      setSubchapters(hasSubs ? initialData.subchapters : [createEmptySubchapter(0)]);
+      setExpandedSubIdx(0);
+      setActivityConfig(
+        initialData.activity_config || { has_discussion: true, has_reflection: true }
+      );
       setIsPublished(
         initialData.is_published !== undefined ? Boolean(initialData.is_published) : true
       );
-      setAutoGenerateLevels(false); // In edit mode, don't re-generate by default unless asked
+      setAutoGenerateLevels(false);
       setDiscussionPromptsText(
         Array.isArray(initialData.discussion_prompts)
           ? initialData.discussion_prompts.join('\n')
           : ''
       );
     } else {
-      // Default to empty new material form
       setTitle('');
       setSubject(defaultSubject || 'Biologi');
       setGradeLevel('Kelas XI / Fase F');
+      setUseSubchapters(false);
       setText('');
+      setSubchapters([createEmptySubchapter(0)]);
+      setExpandedSubIdx(0);
+      setActivityConfig({ has_discussion: true, has_reflection: true });
       setIsPublished(true);
       setAutoGenerateLevels(true);
       setSelectedPresetId('');
@@ -74,34 +124,91 @@ export default function MaterialFormModal({
     setGradeLevel(preset.grade_level || 'Kelas XI / Fase F');
     setTitle(preset.title);
     setText(preset.text);
+    setUseSubchapters(false);
     setErrorMessage('');
+  };
+
+  const handleImportMaterialWord = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMessage('');
+    try {
+      const parsed = await parseMaterialWordFile(file);
+      if (parsed.title) setTitle(parsed.title);
+      if (parsed.subject && SUBJECTS.includes(parsed.subject)) setSubject(parsed.subject);
+      if (parsed.grade_level) setGradeLevel(parsed.grade_level);
+      if (parsed.discussion_prompts?.length) {
+        setDiscussionPromptsText(parsed.discussion_prompts.join('\n'));
+      }
+      if (parsed.subchapters?.length > 0) {
+        setUseSubchapters(true);
+        setSubchapters(parsed.subchapters);
+        setExpandedSubIdx(0);
+      } else {
+        setErrorMessage(
+          'File Word terbaca, namun penanda === SUBBAB: Judul === tidak ditemukan. Gunakan tombol Template Word.'
+        );
+      }
+    } catch (err) {
+      setErrorMessage('Gagal membaca file Word (.docx): ' + err.message);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const updateSubchapter = (idx, patch) => {
+    setSubchapters((prev) => prev.map((sc, i) => (i === idx ? { ...sc, ...patch } : sc)));
+  };
+
+  const updateSubActivity = (idx, key, val) => {
+    setSubchapters((prev) =>
+      prev.map((sc, i) =>
+        i === idx
+          ? {
+              ...sc,
+              activity_config: { ...(sc.activity_config || {}), [key]: val },
+            }
+          : sc
+      )
+    );
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!title.trim()) {
-      setErrorMessage('Judul materi pelajaran tidak boleh kosong.');
+      setErrorMessage('Judul bab / materi pelajaran tidak boleh kosong.');
       return;
     }
-    if (!text.trim()) {
-      setErrorMessage('Teks materi pelajaran tidak boleh kosong.');
-      return;
-    }
-    if (text.length > MAX_CHAR_LIMIT) {
-      setErrorMessage(
-        `Teks materi melebihi batas maksimal 15.000 karakter (${text.length.toLocaleString('id-ID')} karakter).`
-      );
-      return;
+
+    if (useSubchapters) {
+      if (subchapters.length === 0) {
+        setErrorMessage('Minimal harus ada 1 sub-bab materi.');
+        return;
+      }
+      const emptySub = subchapters.find((s) => !s.title?.trim() || !s.original_text?.trim());
+      if (emptySub) {
+        setErrorMessage('Setiap sub-bab wajib memiliki judul dan isi teks materi.');
+        return;
+      }
+    } else {
+      if (!text.trim()) {
+        setErrorMessage('Teks materi pelajaran tidak boleh kosong.');
+        return;
+      }
+      if (text.length > MAX_CHAR_LIMIT) {
+        setErrorMessage(
+          `Teks materi melebihi batas maksimal 15.000 karakter (${text.length.toLocaleString('id-ID')} karakter).`
+        );
+        return;
+      }
     }
 
     setErrorMessage('');
     setIsSubmitting(true);
 
     try {
-      const url = isEditing
-        ? `/api/materials/${initialData.id}`
-        : '/api/materials';
+      const url = isEditing ? `/api/materials/${initialData.id}` : '/api/materials';
       const method = isEditing ? 'PUT' : 'POST';
 
       const parsedPrompts = discussionPromptsText
@@ -113,7 +220,11 @@ export default function MaterialFormModal({
         title: title.trim(),
         subject,
         grade_level: gradeLevel,
-        original_text: text.trim(),
+        original_text: useSubchapters
+          ? subchapters.map((s) => `## ${s.title}\n${s.original_text}`).join('\n\n')
+          : text.trim(),
+        subchapters: useSubchapters ? subchapters : [],
+        activity_config: activityConfig,
         teacher_name: defaultTeacherName || initialData?.teacher_name || null,
         is_published: isPublished,
         ...(parsedPrompts.length > 0 || isEditing ? { discussion_prompts: parsedPrompts } : {}),
@@ -143,8 +254,12 @@ export default function MaterialFormModal({
     }
   };
 
-  const wordCount = countWords(text);
-  const charCount = text.length;
+  const wordCount = useSubchapters
+    ? subchapters.reduce((sum, s) => sum + countWords(s.original_text || ''), 0)
+    : countWords(text);
+  const charCount = useSubchapters
+    ? subchapters.reduce((sum, s) => sum + (s.original_text || '').length, 0)
+    : text.length;
 
   return (
     <div
@@ -153,98 +268,123 @@ export default function MaterialFormModal({
       }}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600 shrink-0">
-              <FileText className="w-5 h-5" />
+              <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-800">
-                {isEditing ? 'Edit Materi Pelajaran' : 'Tambah Materi Pelajaran Baru'}
-              </h3>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                {isEditing ? 'Edit Bab & Materi Pelajaran' : 'Tambah Bab / Materi Baru'}
+              </h2>
               <p className="text-xs text-slate-500">
-                {isEditing
-                  ? 'Perbarui teks atau sesuaikan hasil adaptasi materi'
-                  : 'Simpan materi ke database guru dengan opsi auto-leveling AI'}
+                Susun materi tunggal atau struktur Bab & Sub-bab dengan Pre/Post-Test dan impor Word.
               </p>
             </div>
           </div>
+
           <button
             onClick={onClose}
             disabled={isSubmitting}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto flex-1">
-          {/* Quick preset buttons if creating new material */}
-          {!isEditing && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Preset Materi Contoh Cepat
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
+          {/* Quick Actions: Mode Toggle + Word Template Import */}
+          <div className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-indigo-100">
+              <button
+                type="button"
+                onClick={() => setUseSubchapters(false)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  !useSubchapters
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Teks Tunggal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUseSubchapters(true);
+                  if (subchapters.length === 0) setSubchapters([createEmptySubchapter(0)]);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  useSubchapters
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Bab & Sub-bab Modular
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={downloadMaterialWordTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Template Word Materi</span>
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shadow-2xs">
+                <FileUp className="w-3.5 h-3.5" />
+                <span>Impor Word (.docx)</span>
+                <input
+                  type="file"
+                  accept=".docx"
+                  onChange={handleImportMaterialWord}
+                  className="hidden"
+                />
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {PRESETS.map((preset) => {
-                  const isSelected = selectedPresetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => handleSelectPreset(preset)}
-                      className={`text-left p-2.5 rounded-xl border text-xs transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-500/20'
-                          : 'border-slate-200 hover:border-slate-300 bg-slate-50/50 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-semibold text-indigo-700">
-                          {preset.subject}
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-indigo-600" />}
-                      </div>
-                      <p className="text-slate-600 line-clamp-1 font-medium text-[11px]">
-                        {preset.title.split(':')[1]?.trim() || preset.title}
-                      </p>
-                    </button>
-                  );
-                })}
+            </div>
+          </div>
+
+          {/* Quick Presets (only in create mode) */}
+          {!isEditing && !useSubchapters && (
+            <div>
+              <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2 block">
+                Atau Isi Cepat dari Contoh Materi:
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(preset)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                      selectedPresetId === preset.id
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-300 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {preset.subject} — {preset.title.split(':')[0]}
+                  </button>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Title */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-              Judul Materi Pelajaran <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              placeholder="Contoh: Sintesis Protein Seluler"
-              value={title}
-              disabled={isSubmitting}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
-            />
-          </div>
-
-          {/* Subject & Grade Level */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Subject & Grade Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Mata Pelajaran <span className="text-rose-500">*</span>
               </label>
               <select
                 value={subject}
                 disabled={isSubmitting}
                 onChange={(e) => setSubject(e.target.value)}
-                className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+                className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               >
                 {SUBJECTS.map((sub) => (
                   <option key={sub} value={sub}>
@@ -255,69 +395,344 @@ export default function MaterialFormModal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Jenjang / Fase Kelas <span className="text-rose-500">*</span>
               </label>
               <select
                 value={gradeLevel}
                 disabled={isSubmitting}
                 onChange={(e) => setGradeLevel(e.target.value)}
-                className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+                className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               >
-                {GRADE_LEVELS.map((gr) => (
-                  <option key={gr} value={gr}>
-                    {gr}
+                {GRADE_LEVELS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          {/* Original Text */}
+          {/* Title */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                Isi Teks Asli Materi (Bahan Ajar) <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex items-center gap-2 text-xs">
-                <span className={charCount > MAX_CHAR_LIMIT ? 'text-rose-600 font-bold' : 'text-slate-500'}>
-                  {charCount.toLocaleString('id-ID')} / 15.000 karakter
-                </span>
-                <span className="text-slate-300">•</span>
-                <span className="text-slate-500">{wordCount} kata</span>
-              </div>
-            </div>
-            <textarea
-              rows={8}
-              placeholder="Tempel atau ketik teks materi pelajaran lengkap dari buku ajar atau modul guru di sini..."
-              value={text}
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Judul {useSubchapters ? 'Bab' : 'Materi Pelajaran'} <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="Contoh: Bab 3 — Sintesis Protein dan Ekspresi Gen"
+              value={title}
               disabled={isSubmitting}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (errorMessage) setErrorMessage('');
-              }}
-              className="w-full text-sm leading-relaxed bg-white border border-slate-300 rounded-xl p-3.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-normal placeholder:text-slate-400"
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400 font-medium"
             />
+          </div>
+
+          {/* CONTENT AREA: SINGLE TEXT OR SUBCHAPTERS */}
+          {!useSubchapters ? (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Isi Teks Materi Asli <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-3 text-[11px] font-medium">
+                  <span className="text-slate-500 flex items-center gap-1">
+                    <FileText className="w-3 h-3" /> {wordCount} kata
+                  </span>
+                  <span
+                    className={
+                      charCount > MAX_CHAR_LIMIT ? 'text-rose-600 font-bold' : 'text-slate-400'
+                    }
+                  >
+                    {charCount.toLocaleString('id-ID')} / 15.000 kar
+                  </span>
+                </div>
+              </div>
+              <textarea
+                rows={8}
+                placeholder="Tempelkan atau ketik teks materi pelajaran di sini..."
+                value={text}
+                disabled={isSubmitting}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  if (errorMessage) setErrorMessage('');
+                }}
+                className="w-full text-sm leading-relaxed bg-white border border-slate-300 rounded-xl p-3.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-normal placeholder:text-slate-400"
+              />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-indigo-600" />
+                  <span className="text-xs font-bold text-slate-800">
+                    Daftar Sub-bab ({subchapters.length}) • Total {wordCount} kata
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = subchapters.length;
+                    setSubchapters((prev) => [...prev, createEmptySubchapter(nextIdx)]);
+                    setExpandedSubIdx(nextIdx);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah Sub-bab</span>
+                </button>
+              </div>
+
+              {subchapters.map((sc, idx) => {
+                const isExpanded = expandedSubIdx === idx;
+                const cfg = sc.activity_config || {};
+                return (
+                  <div
+                    key={sc.id || idx}
+                    className="rounded-2xl border border-slate-200 bg-white overflow-hidden"
+                  >
+                    {/* Accordion Header */}
+                    <div
+                      onClick={() => setExpandedSubIdx(isExpanded ? -1 : idx)}
+                      className="px-4 py-3 bg-slate-50 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-100/70"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                          {sc.title || `Sub-bab ${idx + 1}`}
+                        </span>
+                        {cfg.has_pretest && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                            Pre-Test ({sc.pretest_questions?.length || 0})
+                          </span>
+                        )}
+                        {cfg.has_posttest && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                            Post-Test ({sc.posttest_questions?.length || 0})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {subchapters.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSubchapters((prev) => prev.filter((_, i) => i !== idx));
+                              setExpandedSubIdx(0);
+                            }}
+                            className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                            title="Hapus sub-bab"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Accordion Body */}
+                    {isExpanded && (
+                      <div className="p-4 space-y-4 border-t border-slate-100">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Judul Sub-bab {idx + 1} *
+                          </label>
+                          <input
+                            type="text"
+                            value={sc.title}
+                            onChange={(e) => updateSubchapter(idx, { title: e.target.value })}
+                            placeholder="Contoh: 1. Transkripsi DNA menjadi mRNA"
+                            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Teks Bacaan Sub-bab *
+                          </label>
+                          <textarea
+                            rows={5}
+                            value={sc.original_text}
+                            onChange={(e) =>
+                              updateSubchapter(idx, { original_text: e.target.value })
+                            }
+                            placeholder="Tuliskan isi materi sub-bab ini..."
+                            className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 leading-relaxed"
+                          />
+                        </div>
+
+                        {/* Modular Activity Toggles for this Subchapter */}
+                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                          <span className="text-[11px] font-bold text-slate-700 block">
+                            Atur Aktivitas pada Sub-bab Ini:
+                          </span>
+                          <div className="flex flex-wrap gap-3 text-xs">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(cfg.has_pretest)}
+                                onChange={(e) =>
+                                  updateSubActivity(idx, 'has_pretest', e.target.checked)
+                                }
+                                className="rounded text-indigo-600"
+                              />
+                              <span>Aktifkan Pre-Test</span>
+                            </label>
+
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={cfg.has_reading !== false}
+                                onChange={(e) =>
+                                  updateSubActivity(idx, 'has_reading', e.target.checked)
+                                }
+                                className="rounded text-indigo-600"
+                              />
+                              <span>Bacaan Adaptif</span>
+                            </label>
+
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(cfg.has_posttest)}
+                                onChange={(e) =>
+                                  updateSubActivity(idx, 'has_posttest', e.target.checked)
+                                }
+                                className="rounded text-indigo-600"
+                              />
+                              <span>Aktifkan Post-Test</span>
+                            </label>
+                          </div>
+
+                          {(cfg.has_pretest || cfg.has_posttest) && (
+                            <div className="pt-2 border-t border-slate-200/70 flex flex-wrap gap-3 text-[11px] text-slate-600">
+                              {cfg.has_pretest && (
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(cfg.lock_reading_until_pretest)}
+                                    onChange={(e) =>
+                                      updateSubActivity(
+                                        idx,
+                                        'lock_reading_until_pretest',
+                                        e.target.checked
+                                      )
+                                    }
+                                    className="rounded text-amber-600"
+                                  />
+                                  <Lock className="w-3 h-3 text-amber-600" />
+                                  <span>Wajib Pre-Test sebelum baca</span>
+                                </label>
+                              )}
+                              {cfg.has_posttest && (
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(cfg.lock_posttest_until_reading)}
+                                    onChange={(e) =>
+                                      updateSubActivity(
+                                        idx,
+                                        'lock_posttest_until_reading',
+                                        e.target.checked
+                                      )
+                                    }
+                                    className="rounded text-emerald-600"
+                                  />
+                                  <Lock className="w-3 h-3 text-emerald-600" />
+                                  <span>Wajib selesai baca sebelum Post-Test</span>
+                                </label>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Pre-Test Quiz Builder */}
+                        {cfg.has_pretest && (
+                          <QuizBuilder
+                            quizType="pretest"
+                            questions={sc.pretest_questions || []}
+                            onChange={(qs) => updateSubchapter(idx, { pretest_questions: qs })}
+                            sourceText={sc.original_text || ''}
+                            subject={subject}
+                          />
+                        )}
+
+                        {/* Post-Test Quiz Builder */}
+                        {cfg.has_posttest && (
+                          <QuizBuilder
+                            quizType="posttest"
+                            questions={sc.posttest_questions || []}
+                            onChange={(qs) => updateSubchapter(idx, { posttest_questions: qs })}
+                            sourceText={sc.original_text || ''}
+                            subject={subject}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Bab Closing Activities Config */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <span className="text-xs font-bold text-slate-800 block">
+              Aktivitas Penutup Bab:
+            </span>
+            <div className="flex flex-wrap gap-4 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={activityConfig.has_discussion !== false}
+                  onChange={(e) =>
+                    setActivityConfig((prev) => ({ ...prev, has_discussion: e.target.checked }))
+                  }
+                  className="rounded text-indigo-600"
+                />
+                <span>Aktifkan Ruang Diskusi</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={activityConfig.has_reflection !== false}
+                  onChange={(e) =>
+                    setActivityConfig((prev) => ({ ...prev, has_reflection: e.target.checked }))
+                  }
+                  className="rounded text-emerald-600"
+                />
+                <span>Aktifkan Refleksi Penutup</span>
+              </label>
+            </div>
           </div>
 
           {/* Optional Discussion Prompts */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Pertanyaan Pemantik Diskusi (Opsional, 1 pertanyaan per baris)
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Kosongkan agar otomatis dibuat oleh AI Gemini 3.8 Flash, atau tulis pertanyaan sendiri (1 per baris)..."
-              value={discussionPromptsText}
-              disabled={isSubmitting}
-              onChange={(e) => setDiscussionPromptsText(e.target.value)}
-              className="w-full text-xs leading-relaxed bg-white border border-slate-300 rounded-xl p-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
-            />
-          </div>
+          {activityConfig.has_discussion !== false && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Pertanyaan Pemantik Diskusi (Opsional, 1 pertanyaan per baris)
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Kosongkan agar otomatis dibuat oleh AI Gemini 3.8 Flash, atau tulis pertanyaan sendiri (1 per baris)..."
+                value={discussionPromptsText}
+                disabled={isSubmitting}
+                onChange={(e) => setDiscussionPromptsText(e.target.value)}
+                className="w-full text-xs leading-relaxed bg-white border border-slate-300 rounded-xl p-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+              />
+            </div>
+          )}
 
           {/* Options: Publish & AI Leveling */}
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-            {/* Publish Toggle */}
             <label className="flex items-center justify-between cursor-pointer">
               <div>
                 <span className="text-xs font-semibold text-slate-800 block">
@@ -338,7 +753,6 @@ export default function MaterialFormModal({
 
             <div className="border-t border-slate-200/60" />
 
-            {/* AI Auto-generate Toggle */}
             <label className="flex items-center justify-between cursor-pointer">
               <div className="flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
@@ -349,7 +763,7 @@ export default function MaterialFormModal({
                       : '✨ Otomatis Generate 3 Level Keterbacaan AI'}
                   </span>
                   <span className="text-[11px] text-slate-500 block">
-                    AI akan otomatis membuat Level 1 (Ringkas), Level 2 (Standar), Level 3 (Akademis), serta glosarium istilah ke database.
+                    AI akan membuat Level 1, Level 2, Level 3, dan glosarium untuk setiap teks/sub-bab.
                   </span>
                 </div>
               </div>
@@ -363,7 +777,6 @@ export default function MaterialFormModal({
             </label>
           </div>
 
-          {/* Error Message */}
           {errorMessage && (
             <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -389,16 +802,12 @@ export default function MaterialFormModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>
-                    {autoGenerateLevels
-                      ? 'AI Sedang Menyesuaikan Teks & Menyimpan...'
-                      : 'Menyimpan Materi...'}
-                  </span>
+                  <span>{autoGenerateLevels ? 'Menyimpan & Memproses AI...' : 'Menyimpan...'}</span>
                 </>
               ) : (
                 <>
-                  <span>{isEditing ? 'Simpan Perubahan' : 'Simpan Materi'}</span>
                   <Send className="w-4 h-4" />
+                  <span>{isEditing ? 'Simpan Perubahan' : 'Simpan Bab Materi'}</span>
                 </>
               )}
             </button>
@@ -408,4 +817,3 @@ export default function MaterialFormModal({
     </div>
   );
 }
-

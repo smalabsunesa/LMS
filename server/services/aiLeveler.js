@@ -149,3 +149,79 @@ ${text.trim()}
   throw lastError;
 }
 
+/**
+ * Generate Pre-Test or Post-Test questions from material text using Gemini
+ */
+export async function generateQuizQuestions({
+  text,
+  subject = 'Umum',
+  quizType = 'posttest',
+  mcCount = 3,
+  essayCount = 1,
+  optionCount = 4,
+}) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY belum dikonfigurasi pada server.');
+  }
+
+  const modelName = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const ai = new GoogleGenAI({ apiKey });
+
+  const labels = ['A', 'B', 'C', 'D', 'E'].slice(0, Math.min(5, Math.max(3, Number(optionCount) || 4)));
+
+  const quizSchema = {
+    type: Type.OBJECT,
+    properties: {
+      questions: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            type: { type: Type.STRING, description: 'multiple_choice atau essay' },
+            question: { type: Type.STRING },
+            options: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: `Daftar tepat ${labels.length} pilihan jawaban untuk multiple_choice (tanpa huruf A/B/C di depan), atau array kosong [] untuk essay.`,
+            },
+            correct_answer: {
+              type: Type.STRING,
+              description: `Huruf kunci jawaban (${labels.join('/')}) untuk multiple_choice, atau rubrik/kunci singkat untuk essay.`,
+            },
+            explanation: { type: Type.STRING, description: 'Pembahasan singkat jawaban.' },
+            points: { type: Type.INTEGER },
+          },
+          required: ['type', 'question', 'options', 'correct_answer', 'explanation', 'points'],
+        },
+      },
+    },
+    required: ['questions'],
+  };
+
+  const prompt = `Buat soal ${quizType === 'pretest' ? 'Pre-Test (mengukur pemahaman awal)' : 'Post-Test (mengukur pemahaman setelah membaca)'} mata pelajaran ${subject}.
+Jumlah soal pilihan ganda (type: "multiple_choice"): ${mcCount} soal, masing-masing tepat ${labels.length} opsi (${labels.join(', ')}).
+Jumlah soal isian/uraian singkat (type: "essay"): ${essayCount} soal.
+Total poin semua soal usahakan mendekati 100.
+
+Materi sumber:
+---
+${text.trim().slice(0, 12000)}
+---`;
+
+  const response = await ai.models.generateContent({
+    model: modelName,
+    contents: prompt,
+    config: {
+      systemInstruction:
+        'Anda adalah pembuat soal evaluasi pembelajaran SMA Kurikulum Merdeka. Buat soal akurat berdasarkan teks sumber dalam format JSON.',
+      temperature: 0.3,
+      responseMimeType: 'application/json',
+      responseSchema: quizSchema,
+    },
+  });
+
+  const parsed = JSON.parse(response.text || '{}');
+  return Array.isArray(parsed.questions) ? parsed.questions : [];
+}
+

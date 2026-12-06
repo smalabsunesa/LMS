@@ -10,7 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "docx": "^9.16.2",
     "lucide-react": "^1.74.0",
+    "mammoth": "^1.13.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

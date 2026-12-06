@@ -3,7 +3,7 @@
 -- Jalankan script ini di: Supabase Dashboard -> SQL Editor -> New Query
 -- ============================================================================
 
--- 1. Tabel Materi Pelajaran
+-- 1. Tabel Materi Pelajaran (Bab + Sub-bab + Pengaturan Aktivitas + Soal)
 CREATE TABLE IF NOT EXISTS public.materials (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -15,11 +15,17 @@ CREATE TABLE IF NOT EXISTS public.materials (
   level_3 TEXT,
   glossary_json TEXT,
   discussion_prompts_json TEXT,
+  subchapters_json TEXT,
+  activity_config_json TEXT,
   teacher_name TEXT,
   is_published BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Migrasi aman jika tabel materials sudah ada sebelumnya
+ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS subchapters_json TEXT;
+ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS activity_config_json TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_materials_subject ON public.materials (subject);
 CREATE INDEX IF NOT EXISTS idx_materials_grade ON public.materials (grade_level);
@@ -69,8 +75,40 @@ CREATE TABLE IF NOT EXISTS public.reflections (
 
 CREATE INDEX IF NOT EXISTS idx_reflections_material ON public.reflections (material_id);
 
--- Catatan Keamanan:
--- Backend Express mengakses tabel ini menggunakan SUPABASE_SERVICE_ROLE_KEY
--- (server-side only). Data seed awal (3 materi & 6 guru) akan otomatis diisi
--- oleh server saat pertama kali API diakses jika tabel masih kosong.
+-- 5. Tabel Hasil Pre-Test & Post-Test Siswa (mendukung Pilihan Ganda & Isian/Penilaian Guru)
+CREATE TABLE IF NOT EXISTS public.quiz_attempts (
+  id TEXT PRIMARY KEY,
+  material_id TEXT NOT NULL REFERENCES public.materials(id) ON DELETE CASCADE,
+  subchapter_id TEXT,
+  quiz_type TEXT NOT NULL,
+  student_name TEXT NOT NULL,
+  student_class TEXT,
+  answers_json TEXT NOT NULL,
+  auto_score INTEGER NOT NULL DEFAULT 0,
+  manual_score INTEGER NOT NULL DEFAULT 0,
+  total_score INTEGER NOT NULL DEFAULT 0,
+  max_score INTEGER NOT NULL DEFAULT 100,
+  grading_status TEXT NOT NULL DEFAULT 'graded',
+  graded_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_material ON public.quiz_attempts (material_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON public.quiz_attempts (student_name);
+
+-- 6. Tabel Progres Belajar Siswa per Materi
+CREATE TABLE IF NOT EXISTS public.student_progress (
+  id TEXT PRIMARY KEY,
+  material_id TEXT NOT NULL REFERENCES public.materials(id) ON DELETE CASCADE,
+  student_name TEXT NOT NULL,
+  student_class TEXT,
+  completed_subchapters_json TEXT,
+  discussion_done BOOLEAN NOT NULL DEFAULT false,
+  reflection_done BOOLEAN NOT NULL DEFAULT false,
+  percent_complete INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_progress_material ON public.student_progress (material_id);
+CREATE INDEX IF NOT EXISTS idx_student_progress_student ON public.student_progress (student_name);

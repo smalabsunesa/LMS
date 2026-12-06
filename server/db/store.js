@@ -87,7 +87,7 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
   let query = sb
     .from('materials')
     .select(
-      'id, title, subject, grade_level, teacher_name, original_text, level_1, level_2, level_3, is_published, created_at, updated_at'
+      'id, title, subject, grade_level, teacher_name, original_text, level_1, level_2, level_3, subchapters_json, activity_config_json, is_published, created_at, updated_at'
     )
     .order('created_at', { ascending: false });
 
@@ -104,9 +104,10 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
   const { data: rows, error } = await query;
   if (error) throw new Error(error.message);
 
-  const [{ data: discRows }, { data: reflRows }] = await Promise.all([
+  const [{ data: discRows }, { data: reflRows }, { data: quizRows }] = await Promise.all([
     sb.from('discussions').select('material_id'),
     sb.from('reflections').select('material_id'),
+    sb.from('quiz_attempts').select('material_id, grading_status'),
   ]);
 
   const discCounts = {};
@@ -116,6 +117,14 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
   const reflCounts = {};
   (reflRows || []).forEach((r) => {
     reflCounts[r.material_id] = (reflCounts[r.material_id] || 0) + 1;
+  });
+  const quizCounts = {};
+  const needsGradingCounts = {};
+  (quizRows || []).forEach((r) => {
+    quizCounts[r.material_id] = (quizCounts[r.material_id] || 0) + 1;
+    if (r.grading_status === 'needs_review') {
+      needsGradingCounts[r.material_id] = (needsGradingCounts[r.material_id] || 0) + 1;
+    }
   });
 
   let filtered = rows || [];
@@ -129,21 +138,44 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
     );
   }
 
-  return filtered.map((r) => ({
-    id: r.id,
-    title: r.title,
-    subject: r.subject,
-    grade_level: r.grade_level,
-    teacher_name: r.teacher_name,
-    is_published: Boolean(r.is_published),
-    created_at: r.created_at,
-    updated_at: r.updated_at,
-    text_length: (r.original_text || '').length,
-    excerpt: (r.level_1 || r.level_2 || r.original_text || '').slice(0, 180),
-    has_levels: Boolean(r.level_1 && r.level_2 && r.level_3),
-    discussions_count: discCounts[r.id] || 0,
-    reflections_count: reflCounts[r.id] || 0,
-  }));
+  return filtered.map((r) => {
+    let subchapters = [];
+    try {
+      subchapters = r.subchapters_json ? JSON.parse(r.subchapters_json) : [];
+    } catch {}
+    let activityConfig = null;
+    try {
+      activityConfig = r.activity_config_json ? JSON.parse(r.activity_config_json) : null;
+    } catch {}
+
+    return {
+      id: r.id,
+      title: r.title,
+      subject: r.subject,
+      grade_level: r.grade_level,
+      teacher_name: r.teacher_name,
+      is_published: Boolean(r.is_published),
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+      text_length: (r.original_text || '').length,
+      excerpt: (r.level_1 || r.level_2 || r.original_text || '').slice(0, 180),
+      has_levels: Boolean(r.level_1 && r.level_2 && r.level_3),
+      subchapters_count: Array.isArray(subchapters) ? subchapters.length : 0,
+      subchapters_summary: Array.isArray(subchapters)
+        ? subchapters.map((sc) => ({
+            id: sc.id,
+            title: sc.title,
+            has_pretest: Boolean(sc.activity_config?.has_pretest && sc.pretest_questions?.length),
+            has_posttest: Boolean(sc.activity_config?.has_posttest && sc.posttest_questions?.length),
+          }))
+        : [],
+      activity_config: activityConfig,
+      discussions_count: discCounts[r.id] || 0,
+      reflections_count: reflCounts[r.id] || 0,
+      quiz_attempts_count: quizCounts[r.id] || 0,
+      needs_grading_count: needsGradingCounts[r.id] || 0,
+    };
+  });
 }
 
 export async function getMaterialById(id) {
@@ -345,4 +377,119 @@ export async function deleteTeacherById(id) {
   const sb = getSupabase();
   const { error } = await sb.from('teachers').delete().eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+// =========================================================================
+// QUIZ ATTEMPTS (PRE-TEST & POST-TEST + TEACHER GRADING)
+// =========================================================================
+
+export async function listQuizAttempts(materialId, { subchapterId, quizType, studentName } = {}) {
+  await ensureDatabaseReady();
+  const sb = getSupabase();
+  let query = sb
+    .from('quiz_attempts')
+    .select('*')
+    .eq('material_id', materialId)
+    .order('created_at', { ascending: false });
+
+  if (subchapterId) {
+    query = query.eq('subchapter_id', subchapterId);
+  }
+  if (quizType) {
+    query = query.eq('quiz_type', quizType);
+  }
+  if (studentName && studentName.trim()) {
+    query = query.ilike('student_name', studentName.trim());
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function insertQuizAttempt(record) {
+  await ensureDatabaseReady();
+  const sb = getSupabase();
+  const { data, error } = await sb.from('quiz_attempts').insert(record).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function getQuizAttemptById(attemptId) {
+  await ensureDatabaseReady();
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('quiz_attempts')
+    .select('*')
+    .eq('id', attemptId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data || null;
+}
+
+export async function updateQuizAttemptById(attemptId, fields) {
+  await ensureDatabaseReady();
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('quiz_attempts')
+    .update(fields)
+    .eq('id', attemptId)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// =========================================================================
+// STUDENT PROGRESS (VERTICAL LEARNING PATH)
+// =========================================================================
+
+export async function listStudentProgress({ studentName, materialId } = {}) {
+  await ensureDatabaseReady();
+  const sb = getSupabase();
+  let query = sb.from('student_progress').select('*').order('updated_at', { ascending: false });
+
+  if (studentName && studentName.trim()) {
+    query = query.ilike('student_name', studentName.trim());
+  }
+  if (materialId) {
+    query = query.eq('material_id', materialId);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function upsertStudentProgress(record) {
+  await ensureDatabaseReady();
+  const sb = getSupabase();
+  const { data: existing } = await sb
+    .from('student_progress')
+    .select('*')
+    .eq('material_id', record.material_id)
+    .ilike('student_name', record.student_name.trim())
+    .maybeSingle();
+
+  if (existing) {
+    const { data, error } = await sb
+      .from('student_progress')
+      .update({
+        student_class: record.student_class || existing.student_class,
+        completed_subchapters_json: record.completed_subchapters_json,
+        discussion_done: Boolean(record.discussion_done),
+        reflection_done: Boolean(record.reflection_done),
+        percent_complete: record.percent_complete,
+        updated_at: record.updated_at,
+      })
+      .eq('id', existing.id)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  const { data, error } = await sb.from('student_progress').insert(record).select().single();
+  if (error) throw new Error(error.message);
+  return data;
 }

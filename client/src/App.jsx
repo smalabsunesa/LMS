@@ -367,10 +367,11 @@ export default function App() {
     }
   };
 
-  // Check if active material has AI levels
-  const hasDbLevels = Boolean(
-    activeMaterial.level_1 && activeMaterial.level_2 && activeMaterial.level_3
-  );
+  // Check if active material has AI levels (single text or subchapters)
+  const hasSubchapters = Array.isArray(activeMaterial.subchapters) && activeMaterial.subchapters.length > 0;
+  const hasDbLevels = hasSubchapters
+    ? activeMaterial.subchapters.some((sc) => sc.level_1 && sc.level_2 && sc.level_3)
+    : Boolean(activeMaterial.level_1 && activeMaterial.level_2 && activeMaterial.level_3);
 
   // Check local cache for fallback
   const currentSubject = activeMaterial.subject || 'Umum';
@@ -600,6 +601,7 @@ export default function App() {
                 text: originalText,
               }}
               currentLevel={currentLevel}
+              onSelectLevel={handleSelectLevel}
               displayText={displayText}
               glossary={activeGlossary}
               onOpenEditModal={() => handleOpenEditModal(activeMaterial)}
