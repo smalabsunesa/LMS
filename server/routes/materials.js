@@ -688,7 +688,7 @@ router.get('/:id/quizzes', async (req, res) => {
     });
   } catch (error) {
     console.error(`Error in GET /api/materials/${req.params.id}/quizzes:`, error);
-    return res.status(500).json({ error: 'Gagal memuat hasil Pre-Test / Post-Test.' });
+    return res.status(500).json({ error: error.message || 'Gagal memuat hasil Pre-Test / Post-Test.' });
   }
 });
 
@@ -820,7 +820,7 @@ router.post('/:id/quizzes/submit', async (req, res) => {
     });
   } catch (error) {
     console.error(`Error in POST /api/materials/${req.params.id}/quizzes/submit:`, error);
-    return res.status(500).json({ error: 'Gagal menyimpan jawaban tes.' });
+    return res.status(500).json({ error: error.message || 'Gagal menyimpan jawaban tes.' });
   }
 });
 

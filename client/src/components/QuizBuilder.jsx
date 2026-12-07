@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Trash2,
@@ -8,6 +8,7 @@ import {
   FileUp,
   Download,
   HelpCircle,
+  BookOpen,
 } from 'lucide-react';
 import {
   downloadQuizWordTemplate,
@@ -26,8 +27,77 @@ export default function QuizBuilder({
   const [isGenerating, setIsGenerating] = useState(false);
   const [genError, setGenError] = useState('');
   const [defaultOptionCount, setDefaultOptionCount] = useState(4);
+  const [passages, setPassages] = useState([]);
 
   const label = quizType === 'pretest' ? 'Pre-Test' : 'Post-Test';
+
+  // Sync unique passages from imported/existing questions
+  useEffect(() => {
+    const map = new Map();
+    (questions || []).forEach((q) => {
+      if (q.passage_id && q.passage_text && !map.has(q.passage_id)) {
+        map.set(q.passage_id, {
+          id: q.passage_id,
+          title: q.passage_title || 'Wacana Cerita',
+          text: q.passage_text,
+        });
+      }
+    });
+    if (map.size > 0) {
+      setPassages((prev) => {
+        const merged = new Map(prev.map((p) => [p.id, p]));
+        map.forEach((v, k) => merged.set(k, v));
+        return Array.from(merged.values());
+      });
+    }
+  }, [questions]);
+
+  const handleAddPassage = () => {
+    const newP = {
+      id: `pas-${Math.random().toString(36).slice(2, 8)}`,
+      title: `Wacana / Cerita ${passages.length + 1}`,
+      text: '',
+    };
+    setPassages((prev) => [...prev, newP]);
+  };
+
+  const handleUpdatePassage = (passageId, patch) => {
+    let updatedPassage = null;
+    setPassages((prev) =>
+      prev.map((p) => {
+        if (p.id === passageId) {
+          updatedPassage = { ...p, ...patch };
+          return updatedPassage;
+        }
+        return p;
+      })
+    );
+
+    if (updatedPassage) {
+      const nextQs = questions.map((q) =>
+        q.passage_id === passageId
+          ? {
+              ...q,
+              passage_title: updatedPassage.title,
+              passage_text: updatedPassage.text,
+            }
+          : q
+      );
+      onChange(nextQs);
+    }
+  };
+
+  const handleDeletePassage = (passageId) => {
+    setPassages((prev) => prev.filter((p) => p.id !== passageId));
+    const nextQs = questions.map((q) => {
+      if (q.passage_id === passageId) {
+        const { passage_id, passage_title, passage_text, ...rest } = q;
+        return rest;
+      }
+      return q;
+    });
+    onChange(nextQs);
+  };
 
   const handleAddQuestion = (type = 'multiple_choice') => {
     const emptyOpts =
@@ -137,6 +207,16 @@ export default function QuizBuilder({
 
           <button
             type="button"
+            onClick={handleAddPassage}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-50 border border-sky-200 text-sky-800 hover:bg-sky-100 cursor-pointer"
+            title="Tambah teks cerita / wacana yang dipakai untuk beberapa soal sekaligus"
+          >
+            <BookOpen className="w-3 h-3" />
+            <span>+ Wacana Cerita</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => handleAddQuestion('multiple_choice')}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-600 cursor-pointer"
           >
@@ -196,6 +276,46 @@ export default function QuizBuilder({
         </div>
       )}
 
+      {/* Shared Passages / Wacana Editor */}
+      {passages.length > 0 && (
+        <div className="space-y-2">
+          {passages.map((p) => (
+            <div
+              key={p.id}
+              className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 space-y-2 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-1">
+                  <BookOpen className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                  <input
+                    type="text"
+                    value={p.title}
+                    onChange={(e) => handleUpdatePassage(p.id, { title: e.target.value })}
+                    placeholder="Judul Wacana / Cerita..."
+                    className="flex-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-white font-bold text-sky-950 text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeletePassage(p.id)}
+                  className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                  title="Hapus wacana ini"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <textarea
+                rows={3}
+                value={p.text}
+                onChange={(e) => handleUpdatePassage(p.id, { text: e.target.value })}
+                placeholder="Tempelkan teks cerita / wacana bersama di sini..."
+                className="w-full px-3 py-2 rounded-lg border border-sky-200 bg-white text-xs leading-relaxed"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
       {questions.length === 0 ? (
         <p className="text-[11px] text-slate-400 italic text-center py-3">
           Belum ada soal {label}. Tambahkan Pilihan Ganda / Isian, generate dengan AI, atau impor dari file Word (.docx).
@@ -242,6 +362,40 @@ export default function QuizBuilder({
                         <option value={3}>3 Opsi</option>
                         <option value={4}>4 Opsi</option>
                         <option value={5}>5 Opsi</option>
+                      </select>
+                    )}
+
+                    {passages.length > 0 && (
+                      <select
+                        value={q.passage_id || ''}
+                        onChange={(e) => {
+                          const pid = e.target.value;
+                          if (!pid) {
+                            handleUpdateQuestion(idx, {
+                              passage_id: null,
+                              passage_title: null,
+                              passage_text: null,
+                            });
+                          } else {
+                            const found = passages.find((p) => p.id === pid);
+                            if (found) {
+                              handleUpdateQuestion(idx, {
+                                passage_id: found.id,
+                                passage_title: found.title,
+                                passage_text: found.text,
+                              });
+                            }
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded-lg border border-sky-200 bg-sky-50 text-[11px] font-semibold text-sky-800 max-w-[160px]"
+                        title="Hubungkan soal ini ke teks wacana/cerita"
+                      >
+                        <option value="">Tanpa Wacana</option>
+                        {passages.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            📖 {p.title}
+                          </option>
+                        ))}
                       </select>
                     )}
                   </div>

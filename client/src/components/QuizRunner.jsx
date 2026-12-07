@@ -8,6 +8,9 @@ import {
   Clock,
   Award,
   RotateCcw,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { getSavedStudentProfile, saveStudentProfile } from './DiscussionPanel';
 
@@ -35,9 +38,27 @@ export default function QuizRunner({
   const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState(null);
   const [recommendedLevel, setRecommendedLevel] = useState(null);
+  const [activePassageIdx, setActivePassageIdx] = useState(0);
+  const [isMobilePassageOpen, setIsMobilePassageOpen] = useState(true);
 
   const isPre = quizType === 'pretest';
   const titleLabel = isPre ? 'Pre-Test (Pemetaan Awal)' : 'Post-Test (Evaluasi Pemahaman)';
+
+  // Extract unique shared passages from questions
+  const uniquePassages = [];
+  const seenPassageIds = new Set();
+  (questions || []).forEach((q) => {
+    if (q.passage_text && !seenPassageIds.has(q.passage_id || q.passage_text)) {
+      const key = q.passage_id || q.passage_text;
+      seenPassageIds.add(key);
+      uniquePassages.push({
+        id: q.passage_id || key,
+        title: q.passage_title || `Wacana ${uniquePassages.length + 1}`,
+        text: q.passage_text,
+      });
+    }
+  });
+  const hasPassages = uniquePassages.length > 0;
 
   // Load any previously saved attempt for this student & subchapter
   useEffect(() => {
@@ -299,66 +320,132 @@ export default function QuizRunner({
             </div>
           </div>
 
-          {/* Questions List */}
-          {questions.map((q, idx) => {
-            const isMC = q.type === 'multiple_choice';
-            return (
-              <div
-                key={q.id || idx}
-                className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed">
-                    {idx + 1}. {q.question}
-                  </p>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
-                    {q.points || 20} Poin
-                  </span>
+          {/* Questions List (Split-View if shared passages exist) */}
+          <div className={hasPassages ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}>
+            {hasPassages && (
+              <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-sky-50/70 border border-sky-200 overflow-hidden">
+                <div className="px-4 py-3 bg-sky-100/70 border-b border-sky-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-sky-950">
+                    <BookOpen className="w-4 h-4 text-sky-700 shrink-0" />
+                    <span>{uniquePassages[activePassageIdx]?.title || 'Teks Bacaan / Cerita'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobilePassageOpen((v) => !v)}
+                    className="lg:hidden inline-flex items-center gap-1 text-[11px] font-bold text-sky-800 cursor-pointer"
+                  >
+                    <span>{isMobilePassageOpen ? 'Tutup' : 'Baca Cerita'}</span>
+                    {isMobilePassageOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
 
-                {isMC ? (
-                  <div className="space-y-2">
-                    {(q.options || []).map((opt, optIdx) => {
-                      const letter = OPTION_LABELS[optIdx];
-                      const checked = answers[q.id] === letter;
-                      return (
-                        <label
-                          key={letter}
-                          className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs sm:text-sm cursor-pointer transition-all ${
-                            checked
-                              ? 'bg-indigo-50 border-indigo-400 text-indigo-950 font-semibold'
-                              : 'bg-slate-50/50 border-slate-200 text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name={`q-${q.id}`}
-                            checked={checked}
-                            onChange={() =>
-                              setAnswers((prev) => ({ ...prev, [q.id]: letter }))
-                            }
-                            className="text-indigo-600"
-                          />
-                          <span className="font-bold">{letter}.</span>
-                          <span>{opt}</span>
-                        </label>
-                      );
-                    })}
+                {uniquePassages.length > 1 && (
+                  <div className="px-3 pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {uniquePassages.map((p, pIdx) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setActivePassageIdx(pIdx)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${
+                          activePassageIdx === pIdx
+                            ? 'bg-sky-700 text-white'
+                            : 'bg-white text-sky-800 border border-sky-200'
+                        }`}
+                      >
+                        {p.title}
+                      </button>
+                    ))}
                   </div>
-                ) : (
-                  <textarea
-                    rows={3}
-                    placeholder="Tulis jawaban isian/uraian singkatmu di sini..."
-                    value={answers[q.id] || ''}
-                    onChange={(e) =>
-                      setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                    }
-                    className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
                 )}
+
+                <div
+                  className={`${
+                    isMobilePassageOpen ? 'block' : 'hidden lg:block'
+                  } p-4 max-h-[60vh] overflow-y-auto text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line`}
+                >
+                  {uniquePassages[activePassageIdx]?.text}
+                </div>
               </div>
-            );
-          })}
+            )}
+
+            <div className={hasPassages ? 'lg:col-span-7 space-y-4' : 'space-y-4'}>
+              {questions.map((q, idx) => {
+                const isMC = q.type === 'multiple_choice';
+                const linkedPassageIndex = q.passage_text
+                  ? uniquePassages.findIndex(
+                      (p) => p.id === (q.passage_id || q.passage_text)
+                    )
+                  : -1;
+
+                return (
+                  <div
+                    key={q.id || idx}
+                    onClick={() => {
+                      if (linkedPassageIndex >= 0) setActivePassageIdx(linkedPassageIndex);
+                    }}
+                    className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 space-y-3"
+                  >
+                    {q.passage_text && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                        <BookOpen className="w-3 h-3" />
+                        Berdasarkan: {q.passage_title || 'Wacana Cerita'}
+                      </span>
+                    )}
+
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed">
+                        {idx + 1}. {q.question}
+                      </p>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                        {q.points || 20} Poin
+                      </span>
+                    </div>
+
+                    {isMC ? (
+                      <div className="space-y-2">
+                        {(q.options || []).map((opt, optIdx) => {
+                          const letter = OPTION_LABELS[optIdx];
+                          const checked = answers[q.id] === letter;
+                          return (
+                            <label
+                              key={letter}
+                              className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs sm:text-sm cursor-pointer transition-all ${
+                                checked
+                                  ? 'bg-indigo-50 border-indigo-400 text-indigo-950 font-semibold'
+                                  : 'bg-slate-50/50 border-slate-200 text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={`q-${q.id}`}
+                                checked={checked}
+                                onChange={() =>
+                                  setAnswers((prev) => ({ ...prev, [q.id]: letter }))
+                                }
+                                className="text-indigo-600"
+                              />
+                              <span className="font-bold">{letter}.</span>
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <textarea
+                        rows={3}
+                        placeholder="Tulis jawaban isian/uraian singkatmu di sini..."
+                        value={answers[q.id] || ''}
+                        onChange={(e) =>
+                          setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
+                        className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
           {errorMsg && (
             <div className="flex items-center gap-1.5 text-xs text-rose-700 bg-rose-50 px-3 py-2 rounded-xl border border-rose-200">

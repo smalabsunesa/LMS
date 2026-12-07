@@ -72,32 +72,36 @@ export async function downloadQuizWordTemplate(quizType = 'pretest') {
     'TARGET_SUBBAB: 1',
     '(Isi angka urutan sub-bab misal 1 atau 2, atau tulis "Bab" jika untuk tes tingkat Bab)',
     '',
-    '[PG]',
-    'POIN: 25',
-    '1. Organel sel yang berfungsi sebagai tempat berlangsungnya proses translasi adalah...',
-    'A. Mitokondria',
-    'B. Ribosom',
-    'C. Lisosom',
-    'D. Badan Golgi',
-    'KUNCI: B',
-    'PEMBAHASAN: Ribosom adalah tempat penerjemahan kode mRNA menjadi polipeptida.',
+    '[WACANA: Kutipan Cerita / Teks Bacaan]',
+    'Pagi itu embun masih menempel di dedaunan halaman sekolah. Raka duduk di bangku kayu sambil membaca ulang catatan sejarah yang ia pinjam dari perpustakaan. Ia sadar bahwa memahami peristiwa masa lalu membantunya mengambil keputusan lebih bijak hari ini.',
+    '[/WACANA]',
     '',
     '[PG]',
     'POIN: 25',
-    '2. Enzim utama yang berperan membuka untai DNA saat transkripsi adalah...',
-    'A. DNA Helikase',
-    'B. RNA Polimerase',
-    'C. Amilase',
-    'D. Ligase',
-    'E. Lipase',
+    '1. Berdasarkan kutipan cerita di atas, apa yang dilakukan Raka di pagi hari?',
+    'A. Bermain di lapangan sekolah',
+    'B. Membaca ulang catatan sejarah di bangku kayu',
+    'C. Mengembalikan buku ke perpustakaan',
+    'D. Menulis puisi tentang embun pagi',
     'KUNCI: B',
-    'PEMBAHASAN: RNA polimerase mengikat promotor DNA dan menyalin mRNA.',
+    'PEMBAHASAN: Raka membaca ulang catatan sejarah yang dipinjam dari perpustakaan.',
     '',
     '[ISIAN]',
-    'POIN: 50',
-    '3. Jelaskan secara singkat perbedaan fungsi antara mRNA dan tRNA dalam sintesis protein!',
-    'KUNCI: mRNA membawa salinan kode genetik dari DNA ke ribosom, sedangkan tRNA mengangkut asam amino spesifik ke ribosom.',
+    'POIN: 25',
+    '2. Apa pesan moral yang dapat dipetik dari sikap Raka pada teks di atas?',
+    'KUNCI: Memahami masa lalu membantu mengambil keputusan lebih bijak di masa kini.',
     'PEMBAHASAN: Soal isian akan diperiksa dan dinilai oleh guru.',
+    '',
+    '[TANPA_WACANA]',
+    '[PG]',
+    'POIN: 50',
+    '3. Contoh soal berdiri sendiri tanpa wacana cerita: Kata baku dari "praktek" adalah...',
+    'A. Praktik',
+    'B. Praktekkan',
+    'C. Praktis',
+    'D. Pratik',
+    'KUNCI: A',
+    'PEMBAHASAN: Kata baku sesuai KBBI adalah praktik.',
   ];
 
   const doc = new Document({
@@ -231,6 +235,11 @@ export async function parseQuizWordFile(file) {
   let targetSubchapter = '1';
   const questions = [];
   let current = null;
+  let activePassage = null; // { id, title, text }
+  let inPassageBlock = false;
+  let passageLines = [];
+  let passageTitle = '';
+  let passageCounter = 0;
 
   const flushQuestion = () => {
     if (current && current.question.trim()) {
@@ -242,6 +251,13 @@ export async function parseQuizWordFile(file) {
         correct_answer: current.correct_answer.trim(),
         explanation: current.explanation.trim(),
         points: Number(current.points) || (current.type === 'essay' ? 30 : 20),
+        ...(activePassage
+          ? {
+              passage_id: activePassage.id,
+              passage_title: activePassage.title,
+              passage_text: activePassage.text,
+            }
+          : {}),
       });
     }
     current = null;
@@ -249,7 +265,45 @@ export async function parseQuizWordFile(file) {
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
+
+    // Handle [WACANA] ... [/WACANA] blocks
+    const wacanaStart = line.match(/^\[WACANA(?:\s*:\s*(.+))?\]$/i);
+    if (wacanaStart) {
+      flushQuestion();
+      inPassageBlock = true;
+      passageLines = [];
+      passageCounter += 1;
+      passageTitle = (wacanaStart[1] || `Wacana ${passageCounter}`).trim();
+      continue;
+    }
+
+    if (/^\[\/WACANA\]$/i.test(line)) {
+      if (inPassageBlock) {
+        const textBody = passageLines.join('\n').trim();
+        if (textBody) {
+          activePassage = {
+            id: `pas-${Math.random().toString(36).slice(2, 8)}`,
+            title: passageTitle,
+            text: textBody,
+          };
+        }
+      }
+      inPassageBlock = false;
+      continue;
+    }
+
+    if (inPassageBlock) {
+      passageLines.push(rawLine.trimEnd());
+      continue;
+    }
+
     if (!line) continue;
+
+    if (/^\[(TANPA_WACANA|AKHIR_WACANA)\]$/i.test(line)) {
+      flushQuestion();
+      activePassage = null;
+      continue;
+    }
 
     if (/^TARGET_SUBBAB\s*:/i.test(line)) {
       targetSubchapter = line.replace(/^TARGET_SUBBAB\s*:/i, '').trim() || '1';
