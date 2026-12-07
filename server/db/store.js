@@ -104,11 +104,14 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
   const { data: rows, error } = await query;
   if (error) throw new Error(error.message);
 
-  const [{ data: discRows }, { data: reflRows }, { data: quizRows }] = await Promise.all([
+  const [discRes, reflRes, quizRes] = await Promise.all([
     sb.from('discussions').select('material_id'),
     sb.from('reflections').select('material_id'),
     sb.from('quiz_attempts').select('material_id, grading_status'),
   ]);
+  const discRows = discRes.data;
+  const reflRows = reflRes.data;
+  const quizRows = quizRes.error ? [] : quizRes.data;
 
   const discCounts = {};
   (discRows || []).forEach((r) => {

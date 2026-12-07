@@ -113,7 +113,7 @@ router.get('/', async (req, res) => {
   } catch (error) {
     console.error('Error in GET /api/materials:', error);
     return res.status(500).json({
-      error: 'Terjadi kesalahan internal saat mengambil daftar materi.',
+      error: error.message || 'Terjadi kesalahan internal saat mengambil daftar materi.',
     });
   }
 });

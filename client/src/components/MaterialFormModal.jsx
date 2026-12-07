@@ -228,9 +228,7 @@ export default function MaterialFormModal({
         teacher_name: defaultTeacherName || initialData?.teacher_name || null,
         is_published: isPublished,
         ...(parsedPrompts.length > 0 || isEditing ? { discussion_prompts: parsedPrompts } : {}),
-        ...(isEditing
-          ? { regenerateLevels: autoGenerateLevels }
-          : { autoGenerateLevels }),
+        ...(isEditing ? { regenerateLevels: false } : { autoGenerateLevels: false }),
       };
 
       const res = await fetch(url, {
@@ -246,6 +244,22 @@ export default function MaterialFormModal({
 
       onSaved(data.data, isEditing ? 'update' : 'create');
       onClose();
+
+      // Run AI leveling in background after instant save so upload/save never feels slow
+      if (autoGenerateLevels && data.data?.id) {
+        fetch(`/api/materials/${data.data.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ regenerateLevels: true }),
+        })
+          .then((r) => r.json())
+          .then((aiRes) => {
+            if (aiRes.success && aiRes.data) {
+              onSaved(aiRes.data, 'update');
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       console.error('Error saving material:', err);
       setErrorMessage(err.message || 'Terjadi kesalahan internal saat menyimpan.');
