@@ -15,6 +15,7 @@ import {
   FileUp,
   Download,
   Lock,
+  Link2,
 } from 'lucide-react';
 import { SUBJECTS, GRADE_LEVELS, PRESETS } from '../data/presets';
 import { countWords } from '../utils/textUtils';
@@ -23,6 +24,11 @@ import {
   downloadMaterialWordTemplate,
   parseMaterialWordFile,
 } from '../utils/wordTemplateUtils';
+import {
+  loadPdfMetadata,
+  extractPdfPageRange,
+  parseEbookEmbedUrl,
+} from '../utils/pdfUtils';
 
 function createEmptySubchapter(index = 0) {
   return {
@@ -74,6 +80,15 @@ export default function MaterialFormModal({
   const [errorMessage, setErrorMessage] = useState('');
   const [selectedPresetId, setSelectedPresetId] = useState('');
   const [discussionPromptsText, setDiscussionPromptsText] = useState('');
+  const [ebookUrl, setEbookUrl] = useState('');
+
+  // PDF Local Page-Range Extractor state
+  const [pdfFileName, setPdfFileName] = useState('');
+  const [pdfProxy, setPdfProxy] = useState(null);
+  const [pdfTotalPages, setPdfTotalPages] = useState(0);
+  const [pdfStartPage, setPdfStartPage] = useState(1);
+  const [pdfEndPage, setPdfEndPage] = useState(1);
+  const [isExtractingPdf, setIsExtractingPdf] = useState(false);
 
   const MAX_CHAR_LIMIT = 15000;
 
@@ -83,6 +98,7 @@ export default function MaterialFormModal({
       setSubject(initialData.subject || defaultSubject || 'Biologi');
       setGradeLevel(initialData.grade_level || 'Kelas XI / Fase F');
       setText(initialData.original_text || '');
+      setEbookUrl(initialData.ebook_url || '');
       const hasSubs = Array.isArray(initialData.subchapters) && initialData.subchapters.length > 0;
       setUseSubchapters(hasSubs);
       setSubchapters(hasSubs ? initialData.subchapters : [createEmptySubchapter(0)]);
@@ -112,7 +128,11 @@ export default function MaterialFormModal({
       setAutoGenerateLevels(true);
       setSelectedPresetId('');
       setDiscussionPromptsText('');
+      setEbookUrl('');
     }
+    setPdfFileName('');
+    setPdfProxy(null);
+    setPdfTotalPages(0);
     setErrorMessage('');
   }, [initialData, isOpen, defaultSubject]);
 
@@ -225,6 +245,7 @@ export default function MaterialFormModal({
           : text.trim(),
         subchapters: useSubchapters ? subchapters : [],
         activity_config: activityConfig,
+        ebook_url: ebookUrl.trim() || null,
         teacher_name: defaultTeacherName || initialData?.teacher_name || null,
         is_published: isPublished,
         ...(parsedPrompts.length > 0 || isEditing ? { discussion_prompts: parsedPrompts } : {}),
@@ -440,6 +461,139 @@ export default function MaterialFormModal({
               onChange={(e) => setTitle(e.target.value)}
               className="w-full text-sm bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400 font-medium"
             />
+          </div>
+
+          {/* E-Book Google Drive Link & Local PDF Page Extractor */}
+          <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-3">
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-bold text-sky-950 mb-1">
+                <Link2 className="w-3.5 h-3.5 text-sky-600" />
+                <span>Lampiran E-Book PDF via Google Drive (Opsional)</span>
+              </label>
+              <input
+                type="url"
+                placeholder="Tempel link Google Drive (misal: https://drive.google.com/file/d/.../view)"
+                value={ebookUrl}
+                disabled={isSubmitting}
+                onChange={(e) => setEbookUrl(e.target.value)}
+                className="w-full text-xs sm:text-sm bg-white border border-sky-200 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              />
+              {ebookUrl.trim() && (
+                <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                  {parseEbookEmbedUrl(ebookUrl).isGoogleDrive
+                    ? '✓ Link Google Drive valid — akan tampil di tab "📄 E-Book PDF" pada halaman baca siswa (pastikan akses link: Siapa saja yang memiliki link).'
+                    : '✓ Link PDF siap ditampilkan pada tab "📄 E-Book PDF".'}
+                </p>
+              )}
+            </div>
+
+            <div className="pt-2.5 border-t border-sky-200/70 space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <span className="text-xs font-bold text-sky-950 block">
+                    Ekstrak Teks dari File PDF E-Book (Di Browser)
+                  </span>
+                  <span className="text-[11px] text-sky-800/80">
+                    Pilih file PDF dari komputer untuk mengambil teks halaman tertentu ke materi / sub-bab agar bisa di-leveling AI.
+                  </span>
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-sky-800 border border-sky-300 hover:bg-sky-100 cursor-pointer shrink-0">
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span>{pdfFileName ? 'Ganti File PDF' : 'Pilih File PDF'}</span>
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setErrorMessage('');
+                      try {
+                        const meta = await loadPdfMetadata(file);
+                        setPdfFileName(file.name);
+                        setPdfProxy(meta.pdf);
+                        setPdfTotalPages(meta.numPages);
+                        setPdfStartPage(1);
+                        setPdfEndPage(Math.min(5, meta.numPages));
+                      } catch (err) {
+                        setErrorMessage('Gagal membaca file PDF: ' + err.message);
+                      } finally {
+                        e.target.value = '';
+                      }
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {pdfProxy && (
+                <div className="p-3 rounded-xl bg-white border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="font-semibold text-slate-700 truncate max-w-[200px]">
+                    📄 {pdfFileName} ({pdfTotalPages} hal)
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                      Hal:
+                      <input
+                        type="number"
+                        min={1}
+                        max={pdfTotalPages}
+                        value={pdfStartPage}
+                        onChange={(e) => setPdfStartPage(Number(e.target.value) || 1)}
+                        className="w-14 px-2 py-1 rounded-lg border border-slate-200 text-center font-bold"
+                      />
+                      <span>s.d.</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={pdfTotalPages}
+                        value={pdfEndPage}
+                        onChange={(e) => setPdfEndPage(Number(e.target.value) || 1)}
+                        className="w-14 px-2 py-1 rounded-lg border border-slate-200 text-center font-bold"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isExtractingPdf}
+                      onClick={async () => {
+                        setIsExtractingPdf(true);
+                        setErrorMessage('');
+                        try {
+                          const extracted = await extractPdfPageRange(
+                            pdfProxy,
+                            pdfStartPage,
+                            pdfEndPage
+                          );
+                          if (!extracted) {
+                            setErrorMessage(
+                              'Tidak ada teks yang dapat diekstrak pada rentang halaman tersebut (kemungkinan PDF berupa hasil scan gambar).'
+                            );
+                            return;
+                          }
+                          if (useSubchapters) {
+                            const targetIdx = expandedSubIdx >= 0 ? expandedSubIdx : 0;
+                            updateSubchapter(targetIdx, { original_text: extracted });
+                          } else {
+                            setText(extracted.slice(0, MAX_CHAR_LIMIT));
+                          }
+                        } catch (err) {
+                          setErrorMessage('Gagal mengekstrak halaman PDF: ' + err.message);
+                        } finally {
+                          setIsExtractingPdf(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white cursor-pointer disabled:opacity-50"
+                    >
+                      {isExtractingPdf
+                        ? 'Mengekstrak...'
+                        : useSubchapters
+                        ? `Ekstrak ke Sub-bab ${(expandedSubIdx >= 0 ? expandedSubIdx : 0) + 1}`
+                        : 'Ekstrak ke Teks Materi'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* CONTENT AREA: SINGLE TEXT OR SUBCHAPTERS */}

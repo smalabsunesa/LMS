@@ -87,7 +87,7 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
   let query = sb
     .from('materials')
     .select(
-      'id, title, subject, grade_level, teacher_name, original_text, level_1, level_2, level_3, subchapters_json, activity_config_json, is_published, created_at, updated_at'
+      'id, title, subject, grade_level, teacher_name, ebook_url, original_text, level_1, level_2, level_3, subchapters_json, activity_config_json, is_published, created_at, updated_at'
     )
     .order('created_at', { ascending: false });
 
@@ -157,6 +157,7 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
       subject: r.subject,
       grade_level: r.grade_level,
       teacher_name: r.teacher_name,
+      ebook_url: r.ebook_url || null,
       is_published: Boolean(r.is_published),
       created_at: r.created_at,
       updated_at: r.updated_at,

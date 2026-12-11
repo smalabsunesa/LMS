@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS public.materials (
   discussion_prompts_json TEXT,
   subchapters_json TEXT,
   activity_config_json TEXT,
+  ebook_url TEXT,
   teacher_name TEXT,
   is_published BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS public.materials (
 -- Migrasi aman jika tabel materials sudah ada sebelumnya
 ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS subchapters_json TEXT;
 ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS activity_config_json TEXT;
+ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS ebook_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_materials_subject ON public.materials (subject);
 CREATE INDEX IF NOT EXISTS idx_materials_grade ON public.materials (grade_level);

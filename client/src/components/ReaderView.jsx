@@ -17,8 +17,10 @@ import {
   Layers,
   CheckCircle2,
   Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { countWords, estimateReadingTime, getSubjectColor, cleanMarkdown } from '../utils/textUtils';
+import { parseEbookEmbedUrl } from '../utils/pdfUtils';
 import GlossarySection from './GlossarySection';
 import DiscussionPanel, { getSavedStudentProfile } from './DiscussionPanel';
 import ReflectionPanel from './ReflectionPanel';
@@ -634,6 +636,21 @@ export default function ReaderView({
                 <span>Refleksi Penutup</span>
               </button>
             )}
+
+            {material.ebook_url && (
+              <button
+                type="button"
+                onClick={() => handleStageChange('ebook')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer border ${
+                  activeStage === 'ebook'
+                    ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                    : 'bg-white text-sky-700 border-sky-200 hover:bg-sky-50'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>E-Book PDF</span>
+              </button>
+            )}
           </div>
 
           {/* Reading Utility Bar */}
@@ -982,6 +999,47 @@ export default function ReaderView({
                 )}
               </div>
             </div>
+          )}
+
+          {/* STAGE: EMBEDDED E-BOOK PDF (GOOGLE DRIVE / PDF URL) */}
+          {activeStage === 'ebook' && material.ebook_url && (
+            (() => {
+              const { embedUrl, originalUrl, isGoogleDrive } = parseEbookEmbedUrl(
+                material.ebook_url
+              );
+              return (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-3 p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-xs">
+                    <div className="flex items-center gap-2 text-sky-950 font-semibold">
+                      <FileText className="w-4 h-4 text-sky-600 shrink-0" />
+                      <span>
+                        {isGoogleDrive
+                          ? 'Menampilkan E-Book dari Google Drive'
+                          : 'Menampilkan Lampiran E-Book PDF'}
+                      </span>
+                    </div>
+                    <a
+                      href={originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white transition-colors"
+                    >
+                      <span>Buka di Tab Baru</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+
+                  <div className="w-full h-[72vh] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+                    <iframe
+                      src={embedUrl}
+                      title={`E-Book ${material.title}`}
+                      className="w-full h-full border-0"
+                      allow="autoplay"
+                    />
+                  </div>
+                </div>
+              );
+            })()
           )}
         </div>
       </article>
