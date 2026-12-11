@@ -407,7 +407,7 @@ export default function ReaderView({
     <div className={hasSubchapters ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : ''}>
       {/* LEFT SIDEBAR: SUBCHAPTER LIST (when material has subchapters) */}
       {hasSubchapters && (
-        <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs lg:sticky lg:top-20 space-y-3">
+        <aside className="lg:col-span-3 bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs lg:sticky lg:top-20 space-y-3">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <Layers className="w-4 h-4 text-indigo-600" />
             <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -502,7 +502,7 @@ export default function ReaderView({
       {/* MAIN CONTENT CARD */}
       <article
         className={`${
-          hasSubchapters ? 'lg:col-span-8' : ''
+          hasSubchapters ? 'lg:col-span-9' : ''
         } bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden transition-all duration-300`}
       >
         {/* Material Header Banner */}
@@ -715,7 +715,7 @@ export default function ReaderView({
         </div>
 
         {/* MAIN STAGE BODY */}
-        <div className="p-6 sm:p-10">
+        <div className="p-5 sm:p-7 lg:p-8">
           {/* STAGE: PRE-TEST */}
           {activeStage === 'pretest' && hasSubchapters && activeSub && (
             <QuizRunner

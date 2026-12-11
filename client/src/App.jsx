@@ -475,7 +475,11 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main
+        className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 ${
+          currentView === 'reader' ? 'max-w-[1440px]' : 'max-w-7xl'
+        }`}
+      >
         {/* Floating Notification Toast */}
         {notification && (
           <div
@@ -583,7 +587,7 @@ export default function App() {
 
         {/* VIEW 2: READER VIEW (Halaman Baca Materi Pelajaran) */}
         {currentView === 'reader' && (
-          <div className="max-w-5xl mx-auto space-y-6">
+          <div className="w-full mx-auto space-y-6">
             {/* Text Leveler Toolbar */}
             <LevelToolbar
               currentLevel={currentLevel}
@@ -629,7 +633,7 @@ export default function App() {
 
       {/* Minimal Footer with AI System Status Indicator */}
       <footer className="mt-auto py-5 border-t border-slate-200/80 bg-white/70 backdrop-blur-xs text-xs text-slate-500">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <div>
             <p className="font-semibold text-slate-700 tracking-tight">
               BukaTeks LMS • AI Text Leveler
