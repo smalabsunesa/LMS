@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { ensureDatabaseReady, isSupabaseConfigured } from './db/store.js';
 import materialsRouter from './routes/materials.js';
 import teachersRouter from './routes/teachers.js';
+import ebooksRouter from './routes/ebooks.js';
 import { generateLeveledContent } from './services/aiLeveler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -68,9 +69,10 @@ app.post('/api/level-text', async (req, res) => {
   }
 });
 
-// Mount LMS Materials & Teachers router
+// Mount LMS Materials, Teachers & E-Books router
 app.use('/api/materials', materialsRouter);
 app.use('/api/teachers', teachersRouter);
+app.use('/api/ebooks', ebooksRouter);
 
 // Start local HTTP server only when NOT running in Vercel serverless environment
 if (!process.env.VERCEL) {

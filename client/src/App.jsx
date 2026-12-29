@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import AdminDashboard from './components/AdminDashboard';
 import TeacherDashboard from './components/TeacherDashboard';
 import StudentDashboard from './components/StudentDashboard';
+import BookDirectory from './components/BookDirectory';
 import LevelToolbar from './components/LevelToolbar';
 import ReaderView from './components/ReaderView';
 import MaterialFormModal from './components/MaterialFormModal';
@@ -470,6 +471,7 @@ export default function App() {
         currentTeacher={currentTeacher}
         currentView={currentView}
         onBackToDashboard={() => setCurrentView('dashboard')}
+        onOpenBookDirectory={() => setCurrentView('books')}
         onOpenCreateMaterial={() => handleOpenCreateModal()}
         healthInfo={healthInfo}
       />
@@ -615,6 +617,14 @@ export default function App() {
               isLeveled={isLeveled}
             />
           </div>
+        )}
+
+        {/* VIEW 3: DIREKTORI BUKU (E-Book PDF Reader) */}
+        {currentView === 'books' && (
+          <BookDirectory
+            userRole={currentRole}
+            currentTeacher={currentTeacher}
+          />
         )}
       </main>
 

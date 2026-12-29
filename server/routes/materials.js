@@ -221,7 +221,6 @@ router.post('/', async (req, res) => {
       discussion_prompts,
       subchapters,
       activity_config,
-      ebook_url,
     } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
@@ -306,7 +305,6 @@ router.post('/', async (req, res) => {
       discussion_prompts_json: finalPromptsJson,
       subchapters_json: JSON.stringify(processedSubchapters),
       activity_config_json: activity_config ? JSON.stringify(activity_config) : null,
-      ebook_url: ebook_url ? String(ebook_url).trim() : null,
       teacher_name: teacher_name ? String(teacher_name).trim() : null,
       is_published: Boolean(is_published),
       created_at: now,
@@ -354,7 +352,6 @@ router.put('/:id', async (req, res) => {
       discussion_prompts,
       subchapters,
       activity_config,
-      ebook_url,
       is_published,
       regenerateLevels,
     } = req.body;
@@ -429,13 +426,6 @@ router.put('/:id', async (req, res) => {
       }
     }
 
-    const updatedEbookUrl =
-      ebook_url !== undefined
-        ? ebook_url
-          ? String(ebook_url).trim()
-          : null
-        : existing.ebook_url;
-
     const updated = await updateMaterialById(id, {
       title: updatedTitle,
       subject: updatedSubject,
@@ -449,7 +439,6 @@ router.put('/:id', async (req, res) => {
       discussion_prompts_json: finalPromptsJson,
       subchapters_json: finalSubchaptersJson,
       activity_config_json: finalActivityConfigJson,
-      ebook_url: updatedEbookUrl,
       is_published: finalPublished,
       updated_at: now,
     });

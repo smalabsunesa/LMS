@@ -87,7 +87,7 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
   let query = sb
     .from('materials')
     .select(
-      'id, title, subject, grade_level, teacher_name, ebook_url, original_text, level_1, level_2, level_3, subchapters_json, activity_config_json, is_published, created_at, updated_at'
+      'id, title, subject, grade_level, teacher_name, original_text, level_1, level_2, level_3, subchapters_json, activity_config_json, is_published, created_at, updated_at'
     )
     .order('created_at', { ascending: false });
 
@@ -157,7 +157,6 @@ export async function listMaterials({ subject, grade, publishedOnly, search } = 
       subject: r.subject,
       grade_level: r.grade_level,
       teacher_name: r.teacher_name,
-      ebook_url: r.ebook_url || null,
       is_published: Boolean(r.is_published),
       created_at: r.created_at,
       updated_at: r.updated_at,
@@ -496,4 +495,91 @@ export async function upsertStudentProgress(record) {
   const { data, error } = await sb.from('student_progress').insert(record).select().single();
   if (error) throw new Error(error.message);
   return data;
+}
+
+// =========================================================================
+// E-BOOKS DIRECTORY (SUPABASE STORAGE + TABLE)
+// =========================================================================
+
+async function ensureEbooksBucket(sb) {
+  const { data: buckets } = await sb.storage.listBuckets();
+  const exists = (buckets || []).some((b) => b.id === 'ebooks' || b.name === 'ebooks');
+  if (!exists) {
+    await sb.storage.createBucket('ebooks', { public: true });
+  }
+}
+
+export async function createEbookSignedUpload(filename) {
+  const sb = getSupabase();
+  await ensureEbooksBucket(sb);
+
+  const safeName = String(filename || 'ebook.pdf')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 80);
+  const storagePath = `${Date.now()}-${safeName}`;
+
+  const { data, error } = await sb.storage
+    .from('ebooks')
+    .createSignedUploadUrl(storagePath);
+  if (error) throw new Error(error.message);
+
+  const { data: pub } = sb.storage.from('ebooks').getPublicUrl(storagePath);
+  return {
+    signedUrl: data.signedUrl,
+    token: data.token,
+    storagePath,
+    publicUrl: pub.publicUrl,
+  };
+}
+
+export async function listEbooks({ subject, grade, search } = {}) {
+  const sb = getSupabase();
+  let query = sb.from('ebooks').select('*').order('created_at', { ascending: false });
+
+  if (subject && subject.trim()) {
+    query = query.ilike('subject', subject.trim());
+  }
+  if (grade && grade.trim()) {
+    query = query.ilike('grade_level', `%${grade.trim()}%`);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+
+  let rows = data || [];
+  if (search && search.trim()) {
+    const q = search.trim().toLowerCase();
+    rows = rows.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) ||
+        r.subject.toLowerCase().includes(q) ||
+        (r.description && r.description.toLowerCase().includes(q))
+    );
+  }
+  return rows;
+}
+
+export async function insertEbook(record) {
+  const sb = getSupabase();
+  const { data, error } = await sb.from('ebooks').insert(record).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deleteEbookById(id) {
+  const sb = getSupabase();
+  const { data: existing, error: fErr } = await sb
+    .from('ebooks')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  if (fErr) throw new Error(fErr.message);
+  if (!existing) return null;
+
+  if (existing.storage_path) {
+    await sb.storage.from('ebooks').remove([existing.storage_path]);
+  }
+  const { error } = await sb.from('ebooks').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+  return existing;
 }

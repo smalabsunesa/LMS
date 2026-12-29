@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS public.materials (
   discussion_prompts_json TEXT,
   subchapters_json TEXT,
   activity_config_json TEXT,
-  ebook_url TEXT,
   teacher_name TEXT,
   is_published BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -27,7 +26,6 @@ CREATE TABLE IF NOT EXISTS public.materials (
 -- Migrasi aman jika tabel materials sudah ada sebelumnya
 ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS subchapters_json TEXT;
 ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS activity_config_json TEXT;
-ALTER TABLE public.materials ADD COLUMN IF NOT EXISTS ebook_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_materials_subject ON public.materials (subject);
 CREATE INDEX IF NOT EXISTS idx_materials_grade ON public.materials (grade_level);
@@ -114,3 +112,24 @@ CREATE TABLE IF NOT EXISTS public.student_progress (
 
 CREATE INDEX IF NOT EXISTS idx_student_progress_material ON public.student_progress (material_id);
 CREATE INDEX IF NOT EXISTS idx_student_progress_student ON public.student_progress (student_name);
+
+-- 7. Tabel Direktori Buku (E-Book PDF)
+CREATE TABLE IF NOT EXISTS public.ebooks (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  grade_level TEXT,
+  description TEXT,
+  file_url TEXT NOT NULL,
+  storage_path TEXT,
+  file_size BIGINT,
+  uploaded_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ebooks_subject ON public.ebooks (subject);
+
+-- 8. Bucket Storage Publik untuk E-Book PDF
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('ebooks', 'ebooks', true)
+ON CONFLICT (id) DO NOTHING;

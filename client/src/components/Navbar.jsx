@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   BookOpen,
   UserCheck,
+  Library,
 } from 'lucide-react';
 
 export default function Navbar({
@@ -19,6 +20,7 @@ export default function Navbar({
   currentTeacher,
   currentView,
   onBackToDashboard,
+  onOpenBookDirectory,
   onOpenCreateMaterial,
   healthInfo,
 }) {
@@ -116,7 +118,21 @@ export default function Navbar({
         </div>
 
         {/* Right Action & API Status */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          {/* Direktori Buku Button */}
+          <button
+            onClick={onOpenBookDirectory}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap border ${
+              currentView === 'books'
+                ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                : 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100'
+            }`}
+            title="Buka Direktori Buku Digital (PDF Reader)"
+          >
+            <Library className="w-4 h-4" />
+            <span className="hidden sm:inline">Direktori Buku</span>
+          </button>
+
           {/* Create Button in Admin or Guru mode */}
           {(currentRole === 'admin' || currentRole === 'guru') && (
             <button
