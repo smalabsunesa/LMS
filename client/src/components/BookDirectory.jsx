@@ -19,6 +19,9 @@ import {
 import { SUBJECTS, GRADE_LEVELS } from '../data/presets';
 import { getSubjectColor } from '../utils/textUtils';
 
+const BOOK_CATEGORIES = ['Buku Umum', ...SUBJECTS];
+const BOOK_GRADE_LEVELS = ['Umum', ...GRADE_LEVELS];
+
 function formatFileSize(bytes) {
   if (!bytes || bytes <= 0) return '';
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -365,7 +368,7 @@ export default function BookDirectory({
           >
             Semua Mapel ({books.length})
           </button>
-          {SUBJECTS.map((sub) => {
+          {BOOK_CATEGORIES.map((sub) => {
             const cnt = books.filter(
               (b) => b.subject.toLowerCase() === sub.toLowerCase()
             ).length;
@@ -393,7 +396,7 @@ export default function BookDirectory({
           className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700"
         >
           <option value="">Semua Jenjang</option>
-          {GRADE_LEVELS.map((g) => (
+          {BOOK_GRADE_LEVELS.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -538,7 +541,7 @@ export default function BookDirectory({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Mata Pelajaran *
+                    Kategori / Mapel *
                   </label>
                   <select
                     value={bookSubject}
@@ -546,7 +549,7 @@ export default function BookDirectory({
                     onChange={(e) => setBookSubject(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
                   >
-                    {SUBJECTS.map((s) => (
+                    {BOOK_CATEGORIES.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -561,7 +564,7 @@ export default function BookDirectory({
                     onChange={(e) => setBookGrade(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
                   >
-                    {GRADE_LEVELS.map((g) => (
+                    {BOOK_GRADE_LEVELS.map((g) => (
                       <option key={g} value={g}>
                         {g}
                       </option>

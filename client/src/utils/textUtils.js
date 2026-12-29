@@ -232,6 +232,19 @@ export const SUBJECT_CONFIG = {
     indicator: 'bg-blue-500',
     category: 'Bahasa',
   },
+  'Buku Umum': {
+    name: 'Buku Umum',
+    description: 'Buku bacaan umum, literasi, referensi lintas mapel, dan pengayaan.',
+    iconName: 'BookOpen',
+    gradient: 'from-slate-600 to-indigo-700',
+    lightBg: 'bg-slate-50',
+    border: 'border-slate-200',
+    hoverBorder: 'hover:border-indigo-400',
+    badge: 'bg-slate-100 text-slate-800 border-slate-300',
+    accentText: 'text-slate-700',
+    indicator: 'bg-slate-600',
+    category: 'Umum',
+  },
 };
 
 /**
