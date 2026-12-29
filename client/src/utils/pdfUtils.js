@@ -83,3 +83,4 @@ export async function extractPdfPageRange(pdf, startPage, endPage) {
 
   return pageTexts.join('\n\n').trim();
 }
+
